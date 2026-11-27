@@ -4,7 +4,7 @@ import { Controller, Get } from '@nestjs/common';
 export class HealthController {
   @Get()
   check() {
-    // Incidencia preventiva: siempre responde ok sin verificar conectividad real
-    return { status: 'ok', timestamp: new Date().toLocaleString() };
+    // Mantenimiento adaptativo: estandarizado a UTC (ISO-8601)
+    return { status: 'ok', timestamp: new Date().toISOString() };
   }
 }
