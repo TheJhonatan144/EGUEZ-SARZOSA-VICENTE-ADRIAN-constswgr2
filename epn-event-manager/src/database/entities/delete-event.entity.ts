@@ -1,20 +1,23 @@
-import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 @Entity('delete_events')
 export class DeleteEventEntity {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @Column({ nullable: true })
+  @Index()
+  @Column({ length: 100, nullable: false })
   source: string;
 
-  @Column({ nullable: true })
+  @Index()
+  @Column({ length: 100, nullable: false })
   entity: string;
 
-  @Column({ nullable: true })
+  @Index()
+  @Column({ length: 20, nullable: false })
   action: string;
 
-  @Column({ nullable: true })
+  @Column({ length: 200, nullable: false })
   title: string;
 
   // Inconsistencia intencional: no existe campo description en esta tabla
@@ -23,6 +26,6 @@ export class DeleteEventEntity {
   @Column({ type: 'text', nullable: true })
   payload: string;
 
-  @Column({ nullable: true })
+  @Column({ nullable: false })
   createdAt: string;
 }

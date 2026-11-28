@@ -1,4 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+  PayloadTooLargeException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CreateEventDto } from './dto/create-event.dto';
@@ -7,8 +13,15 @@ import { UpdateEventEntity } from '../../database/entities/update-event.entity';
 import { DeleteEventEntity } from '../../database/entities/delete-event.entity';
 import { QueryEventEntity } from '../../database/entities/query-event.entity';
 
+const ALLOWED_ACTIONS = new Set(['CREATE', 'UPDATE', 'DELETE', 'QUERY']);
+const MAX_PARAM_LENGTH = 100;
+const MAX_PAYLOAD_BYTES = 50 * 1024;
+const MAX_RESULTS = 1000;
+
 @Injectable()
 export class EventsService {
+  private readonly logger = new Logger(EventsService.name);
+
   constructor(
     @InjectRepository(CreateEventEntity)
     private readonly createRepo: Repository<CreateEventEntity>,
@@ -21,22 +34,41 @@ export class EventsService {
   ) {}
 
   async registerEvent(dto: CreateEventDto): Promise<{ ok: boolean }> {
-    const action = (dto.action ?? '').toUpperCase();
-    const payloadStr = JSON.stringify(dto.payload ?? {});
-    // Fecha guardada en formato local, no UTC (debilidad intencional)
-    const localDate = new Date().toLocaleString();
+    const action =
+      typeof dto.action === 'string' ? dto.action.trim().toUpperCase() : '';
+    if (!ALLOWED_ACTIONS.has(action)) {
+      throw new BadRequestException(
+        `action inválida: debe ser una de ${[...ALLOWED_ACTIONS].join(', ')}`,
+      );
+    }
+
+    let payloadStr: string;
+    try {
+      payloadStr = JSON.stringify(dto.payload ?? {});
+    } catch {
+      throw new BadRequestException('payload inválido: no es serializable');
+    }
+    if (typeof payloadStr !== 'string') {
+      throw new BadRequestException('payload inválido: no es serializable');
+    }
+    if (Buffer.byteLength(payloadStr, 'utf8') > MAX_PAYLOAD_BYTES) {
+      throw new PayloadTooLargeException('payload excede el límite de 50 KB');
+    }
+
+    // Fecha en UTC e ISO 8601 para que sea comparable lexicográficamente
+    const isoDate = new Date().toISOString();
 
     if (action === 'CREATE') {
       const ev = this.createRepo.create({
         source: dto.source,
         entity: dto.entity,
-        action: dto.action,
+        action,
         title: dto.title,
         description: dto.description,
         payload: payloadStr,
-        recorded_at: localDate,
+        recorded_at: isoDate,
       });
-      await this.createRepo.save(ev);
+      await this.save(() => this.createRepo.save(ev));
       return { ok: true };
     }
 
@@ -44,13 +76,13 @@ export class EventsService {
       const ev = this.updateRepo.create({
         source: dto.source,
         entity: dto.entity,
-        action: dto.action,
+        action,
         title: dto.title,
         description: dto.description,
         payload: payloadStr,
-        timestamp: localDate,
+        timestamp: isoDate,
       });
-      await this.updateRepo.save(ev);
+      await this.save(() => this.updateRepo.save(ev));
       return { ok: true };
     }
 
@@ -60,39 +92,36 @@ export class EventsService {
       this.deleteRepo.create({
         source: dto.source,
         entity: dto.entity,
-        action: dto.action,
+        action,
         title: dto.title,
         payload: payloadStr,
-        createdAt: localDate,
+        createdAt: isoDate,
       });
       return { ok: true };
     }
 
-    if (action === 'QUERY') {
-      const ev = this.queryRepo.create({
-        source: dto.source,
-        entity: dto.entity,
-        action: dto.action,
-        title: dto.title,
-        description: dto.description,
-        payload: payloadStr,
-        event_date: localDate,
-      });
-      await this.queryRepo.save(ev);
-      return { ok: true };
-    }
-
-    return { ok: false };
+    // QUERY
+    const ev = this.queryRepo.create({
+      source: dto.source,
+      entity: dto.entity,
+      action,
+      title: dto.title,
+      description: dto.description,
+      payload: payloadStr,
+      event_date: isoDate,
+    });
+    await this.save(() => this.queryRepo.save(ev));
+    return { ok: true };
   }
 
   async findAll(): Promise<object[]> {
     // Incidencia perfectiva: agrega 4 tablas en memoria sin orden garantizado
-    const creates = await this.createRepo.find();
-    const updates = await this.updateRepo.find();
-    const deletes = await this.deleteRepo.find();
-    const queries = await this.queryRepo.find();
+    const creates = await this.createRepo.find({ take: MAX_RESULTS });
+    const updates = await this.updateRepo.find({ take: MAX_RESULTS });
+    const deletes = await this.deleteRepo.find({ take: MAX_RESULTS });
+    const queries = await this.queryRepo.find({ take: MAX_RESULTS });
 
-    // Ordena lexicograficamente por strings de fecha heterogeneos (incorrecto)
+    // Ordena por fecha ISO (UTC), ahora comparable
     const merged = [
       ...creates.map((e) => ({ ...e, _table: 'create_events' })),
       ...updates.map((e) => ({ ...e, _table: 'update_events' })),
@@ -110,24 +139,55 @@ export class EventsService {
       return ta.localeCompare(tb);
     });
 
-    return merged;
+    return merged.slice(0, MAX_RESULTS);
   }
 
   async findBySource(source: string): Promise<object[]> {
-    const creates = await this.createRepo.findBy({ source });
-    const updates = await this.updateRepo.findBy({ source });
-    const deletes = await this.deleteRepo.findBy({ source });
-    const queries = await this.queryRepo.findBy({ source });
-    return [...creates, ...updates, ...deletes, ...queries];
+    const value = this.sanitizeParam(source, 'source');
+    const creates = await this.createRepo.find({
+      where: { source: value },
+      take: MAX_RESULTS,
+    });
+    const updates = await this.updateRepo.find({
+      where: { source: value },
+      take: MAX_RESULTS,
+    });
+    const deletes = await this.deleteRepo.find({
+      where: { source: value },
+      take: MAX_RESULTS,
+    });
+    const queries = await this.queryRepo.find({
+      where: { source: value },
+      take: MAX_RESULTS,
+    });
+    return [...creates, ...updates, ...deletes, ...queries].slice(
+      0,
+      MAX_RESULTS,
+    );
   }
 
   async findByEntity(entity: string): Promise<object[]> {
-    // Incidencia preventiva: parametro entity usado directamente sin sanitizar
-    const creates = await this.createRepo.findBy({ entity });
-    const updates = await this.updateRepo.findBy({ entity });
-    const deletes = await this.deleteRepo.findBy({ entity });
-    const queries = await this.queryRepo.findBy({ entity });
-    return [...creates, ...updates, ...deletes, ...queries];
+    const value = this.sanitizeParam(entity, 'entity');
+    const creates = await this.createRepo.find({
+      where: { entity: value },
+      take: MAX_RESULTS,
+    });
+    const updates = await this.updateRepo.find({
+      where: { entity: value },
+      take: MAX_RESULTS,
+    });
+    const deletes = await this.deleteRepo.find({
+      where: { entity: value },
+      take: MAX_RESULTS,
+    });
+    const queries = await this.queryRepo.find({
+      where: { entity: value },
+      take: MAX_RESULTS,
+    });
+    return [...creates, ...updates, ...deletes, ...queries].slice(
+      0,
+      MAX_RESULTS,
+    );
   }
 
   async getStats(): Promise<object> {
@@ -141,5 +201,30 @@ export class EventsService {
       delete: deleteCount,
       total: createCount + updateCount + deleteCount,
     };
+  }
+
+  private sanitizeParam(value: string, name: string): string {
+    const trimmed = typeof value === 'string' ? value.trim() : '';
+    if (!trimmed) {
+      throw new BadRequestException(`${name} no puede estar vacío`);
+    }
+    if (trimmed.length > MAX_PARAM_LENGTH) {
+      throw new BadRequestException(
+        `${name} excede el máximo de ${MAX_PARAM_LENGTH} caracteres`,
+      );
+    }
+    return trimmed;
+  }
+
+  private async save(operation: () => Promise<unknown>): Promise<void> {
+    try {
+      await operation();
+    } catch (error) {
+      this.logger.error(
+        'Error al persistir el evento',
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw new InternalServerErrorException('No se pudo registrar el evento');
+    }
   }
 }

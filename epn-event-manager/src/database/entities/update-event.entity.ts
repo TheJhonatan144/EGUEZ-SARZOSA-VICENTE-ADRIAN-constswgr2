@@ -1,29 +1,32 @@
-import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 @Entity('update_events')
 export class UpdateEventEntity {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @Column({ nullable: true })
+  @Index()
+  @Column({ length: 100, nullable: false })
   source: string;
 
-  @Column({ nullable: true })
+  @Index()
+  @Column({ length: 100, nullable: false })
   entity: string;
 
-  @Column({ nullable: true })
+  @Index()
+  @Column({ length: 20, nullable: false })
   action: string;
 
-  @Column({ nullable: true })
+  @Column({ length: 200, nullable: false })
   title: string;
 
-  @Column({ nullable: true })
+  @Column({ length: 1000, nullable: true })
   description: string;
 
   @Column({ type: 'text', nullable: true })
   payload: string;
 
   // Inconsistencia intencional: timestamp guardado como texto local, no UTC
-  @Column({ nullable: true })
+  @Column({ nullable: false })
   timestamp: string;
 }

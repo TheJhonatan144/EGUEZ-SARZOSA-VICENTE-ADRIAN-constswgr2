@@ -1,9 +1,39 @@
-export class CreateEventDto {
-  source: string;
-  entity: string;
-  action: string;
-  title: string;
-  description: string;
+import { Transform } from 'class-transformer';
+import {
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 
-  payload: any;
+export const ALLOWED_ACTIONS = ['CREATE', 'UPDATE', 'DELETE', 'QUERY'] as const;
+
+export class CreateEventDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  source: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  entity: string;
+
+  @Transform(({ value }) => String(value).toUpperCase())
+  @IsIn(ALLOWED_ACTIONS)
+  action: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  title: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  description?: string;
+
+  @IsOptional()
+  payload?: any;
 }
