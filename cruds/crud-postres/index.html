@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Zaypon — Catálogo y Ventas de Postres Artesanales</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- Barra de Navegación Superior -->
+  <header class="navbar">
+    <div class="navbar-container">
+      <div class="brand-group">
+        <span class="brand-badge">Pastelería Artesanal</span>
+        <h1 class="brand-title">Zaypon</h1>
+      </div>
+      
+      <div class="navbar-actions">
+        <!-- Indicador de conexión con el Hub de eventos -->
+        <div class="hub-status-pill" id="hubStatusPill" title="Estado de conexión con el backend de eventos en localhost:3000">
+          <span class="status-dot status-checking" id="statusDot"></span>
+          <span class="status-label" id="statusLabel">Verificando Hub...</span>
+        </div>
+
+        <button type="button" class="btn btn-primary" id="btnOpenCreateModal">
+          Nuevo Postre
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Contenedor Principal -->
+  <main class="main-layout">
+    
+    <!-- Encabezado de Sección y Filtros -->
+    <section class="catalog-header">
+      <div class="catalog-heading">
+        <h2 class="section-title">Catálogo de Postres</h2>
+        <p class="section-subtitle">Gestión artesanal de stock, porciones y precios en tienda</p>
+      </div>
+
+      <!-- Barra de Filtros y Búsqueda -->
+      <div class="filter-toolbar">
+        <div class="search-input-wrapper">
+          <input 
+            type="text" 
+            id="searchInput" 
+            class="input-control" 
+            placeholder="Buscar por nombre o descripción..."
+            autocomplete="off"
+          >
+        </div>
+
+        <div class="select-wrapper">
+          <select id="categoryFilter" class="select-control">
+            <option value="ALL">Todas las Categorías</option>
+            <option value="Cheesecakes">Cheesecakes</option>
+            <option value="Tortas">Tortas</option>
+            <option value="Pies y Tartaletas">Pies y Tartaletas</option>
+            <option value="Postres Fríos">Postres Fríos</option>
+          </select>
+        </div>
+
+        <button type="button" class="btn btn-outline" id="btnSearch">
+          Consultar
+        </button>
+
+        <button type="button" class="btn btn-subtle" id="btnClearFilter" title="Restablecer filtros">
+          Limpiar
+        </button>
+      </div>
+    </section>
+
+    <!-- Resumen de Métricas -->
+    <section class="metrics-bar">
+      <div class="metric-item">
+        <span class="metric-name">Total de Variedades:</span>
+        <span class="metric-value" id="metricTotal">0</span>
+      </div>
+      <div class="metric-item">
+        <span class="metric-name">Porciones Disponibles:</span>
+        <span class="metric-value" id="metricPortions">0</span>
+      </div>
+      <div class="metric-item">
+        <span class="metric-name">Precio Promedio:</span>
+        <span class="metric-value" id="metricAvgPrice">$0.00</span>
+      </div>
+    </section>
+
+    <!-- Grid del Catálogo de Postres -->
+    <section class="catalog-grid" id="dessertGrid">
+      <!-- Se inyecta dinámicamente con JavaScript -->
+    </section>
+
+    <!-- Estado Vacío cuando no hay resultados -->
+    <div class="empty-state hidden" id="emptyState">
+      <p class="empty-title">No se encontraron postres</p>
+      <p class="empty-description">Ajusta los criterios de búsqueda o agrega una nueva receta al catálogo.</p>
+      <button type="button" class="btn btn-primary" id="btnEmptyCreate">Agregar Postre</button>
+    </div>
+
+    <!-- Panel Discreto del Último Evento Emitido al Hub -->
+    <section class="hub-monitor-panel">
+      <div class="monitor-header">
+        <div class="monitor-title-group">
+          <span class="monitor-tag">Hub Event Manager</span>
+          <h3 class="monitor-title">Último Evento Emitido</h3>
+        </div>
+        <span class="monitor-timestamp" id="lastEventTime">Esperando actividad...</span>
+      </div>
+      
+      <div class="monitor-body">
+        <div class="event-meta-row">
+          <div class="meta-field">
+            <span class="meta-label">Acción:</span>
+            <span class="meta-badge badge-neutral" id="lastEventAction">NINGUNA</span>
+          </div>
+          <div class="meta-field">
+            <span class="meta-label">Entidad:</span>
+            <span class="meta-code" id="lastEventEntity">postre</span>
+          </div>
+          <div class="meta-field">
+            <span class="meta-label">Origen:</span>
+            <span class="meta-code" id="lastEventSource">crud-postres</span>
+          </div>
+        </div>
+        <p class="event-description" id="lastEventDescription">No se han emitido eventos en esta sesión.</p>
+        
+        <details class="payload-details">
+          <summary class="payload-summary">Ver Payload JSON enviado</summary>
+          <pre class="payload-code"><code id="lastEventPayload">{ "status": "idle" }</code></pre>
+        </details>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Modal para Crear / Editar Postre -->
+  <div class="modal-overlay hidden" id="dessertModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modalTitle">Nuevo Postre Artesanal</h3>
+        <button type="button" class="modal-close-btn" id="btnCancelModal" aria-label="Cerrar modal">&times;</button>
+      </div>
+
+      <form id="dessertForm" class="modal-form">
+        <input type="hidden" id="dessertId">
+
+        <div class="form-row">
+          <div class="form-group flex-2">
+            <label for="dessertName" class="form-label">Nombre del Postre *</label>
+            <input type="text" id="dessertName" class="input-control" placeholder="Ej. Torta Húmeda de Tres Leches" required>
+          </div>
+
+          <div class="form-group flex-1">
+            <label for="dessertCategory" class="form-label">Categoría *</label>
+            <select id="dessertCategory" class="select-control" required>
+              <option value="Cheesecakes">Cheesecakes</option>
+              <option value="Tortas">Tortas</option>
+              <option value="Pies y Tartaletas">Pies y Tartaletas</option>
+              <option value="Postres Fríos">Postres Fríos</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label for="dessertPrice" class="form-label">Precio Unitario ($) *</label>
+            <input type="number" id="dessertPrice" class="input-control font-code" step="0.25" min="0.5" placeholder="4.50" required>
+          </div>
+
+          <div class="form-group flex-1">
+            <label for="dessertPortions" class="form-label">Porciones / Stock *</label>
+            <input type="number" id="dessertPortions" class="input-control font-code" min="1" step="1" placeholder="10" required>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="dessertDescription" class="form-label">Descripción Artesanal *</label>
+          <textarea id="dessertDescription" class="textarea-control" rows="3" placeholder="Ingredientes destacados, textura y notas de sabor..." required></textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="dessertImage" class="form-label">URL de Fotografía (Opcional)</label>
+          <input type="url" id="dessertImage" class="input-control" placeholder="https://images.unsplash.com/...">
+          <span class="form-hint">Si se deja vacío, se asignará una fotografía representativa de alta calidad.</span>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-subtle" id="btnCloseModal">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="btnSubmitForm">Guardar en Catálogo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal de Confirmación para Eliminar -->
+  <div class="modal-overlay hidden" id="deleteModal">
+    <div class="modal-card modal-compact">
+      <div class="modal-header">
+        <h3 class="modal-title">Confirmar Eliminación</h3>
+        <button type="button" class="modal-close-btn" id="btnCancelDeleteModal" aria-label="Cerrar modal">&times;</button>
+      </div>
+      <div class="modal-body-compact">
+        <p class="modal-prompt">¿Deseas retirar permanentemente este postre del catálogo?</p>
+        <p class="modal-item-highlight" id="deleteDessertName"></p>
+        <p class="form-hint">Esta acción emitirá un evento DELETE al Hub y removerá el registro de la tienda.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-subtle" id="btnAbortDelete">Cancelar</button>
+        <button type="button" class="btn btn-danger" id="btnConfirmDelete">Eliminar Postre</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notificación Toast Flotante -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
