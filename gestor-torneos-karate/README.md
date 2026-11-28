@@ -1,0 +1,310 @@
+# Gestor de Torneos de Karate
+
+CRUD de competidores inscritos en un torneo de karate. Cada operación `CREATE`, `QUERY`, `UPDATE` y `DELETE` notifica de forma asíncrona al hub local `epn-event-manager` mediante `POST /events`.
+
+## Stack
+
+- Node.js 20+ (probado con Node 24)
+- Express 5
+- SQLite con `better-sqlite3`
+- `dotenv`
+
+## Configuración
+
+```bash
+npm install
+```
+
+El archivo `.env` ya incluye:
+
+```env
+PORT=3001
+EVENT_MANAGER_URL=http://localhost:3000/events
+DB_PATH=./data/gestor-torneos.sqlite
+```
+
+> `epn-event-manager` escucha por defecto en `http://localhost:3000`, por eso este CRUD usa el puerto `3001`.
+
+## Ejecución
+
+```bash
+npm start     # producción / ejecución normal
+npm run dev   # recarga automática con node --watch
+```
+
+La tabla `competidores` y sus índices se crean automáticamente al iniciar. La base SQLite se guarda en `data/gestor-torneos.sqlite`.
+
+## Modelo `Competidor`
+
+| Campo | Tipo | Restricción |
+|---|---|---|
+| `id` | string (UUID) | Generado automáticamente |
+| `nombre` | string | Obligatorio, 2–80 caracteres |
+| `apellido` | string | Obligatorio, 2–80 caracteres |
+| `edad` | integer | Obligatorio, 5–100 |
+| `pesoKg` | number | Obligatorio, > 0 y ≤ 200 |
+| `cinturon` | enum | `blanco`, `amarillo`, `naranja`, `verde`, `azul`, `marron`, `negro` |
+| `modalidad` | enum | `kata`, `kumite` |
+| `categoriaPeso` | enum | Calculada: `< 55` → `ligero`, `55–69.99` → `medio`, `≥ 70` → `pesado` |
+| `sexo` | enum | `M`, `F` |
+| `estado` | enum | `inscrito` (default), `confirmado`, `en_combate`, `eliminado`, `retirado` |
+| `medalla` | enum / null | `oro`, `plata`, `bronce` o `null` (default) |
+| `torneoId` | string | Obligatorio, máx. 100 caracteres |
+| `createdAt` | string ISO-8601 | Generado automáticamente |
+| `updatedAt` | string ISO-8601 | Actualizado automáticamente |
+
+`categoriaPeso`, `id`, `createdAt` y `updatedAt` son de solo lectura: si se envían en el body, la API responde `400`.
+
+## Endpoints
+
+Base: `http://localhost:3001/api/competidores`
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/` | Inscribe un competidor |
+| `GET` | `/` | Lista y filtra competidores |
+| `GET` | `/:id` | Consulta un competidor por id |
+| `PATCH` | `/:id` | Actualiza campos de un competidor |
+| `DELETE` | `/:id` | Elimina físicamente la inscripción |
+
+Además, `GET /health` responde `{ "status": "ok", "timestamp": "..." }` para verificar que el servicio está activo.
+
+### Filtros de `GET /`
+
+`torneoId`, `modalidad`, `cinturon`, `categoriaPeso`, `sexo`, `estado`, `medalla` (`oro|plata|bronce|null`), `page` (≥ 1) y `limit` (1–100, default 20).
+
+La respuesta es:
+
+```json
+{
+  "data": [],
+  "total": 0,
+  "page": 1,
+  "limit": 20
+}
+```
+
+### Errores
+
+```json
+{
+  "error": {
+    "code": "VALIDACION",
+    "message": "Datos inválidos",
+    "details": ["pesoKg debe ser un número mayor que 0 y menor o igual a 200"]
+  }
+}
+```
+
+## Ejemplos `curl`
+
+> En PowerShell usa `curl.exe` y comillas dobles escapadas, o ejecuta los ejemplos desde Git Bash/WSL.
+
+### Crear
+
+```bash
+curl -X POST http://localhost:3001/api/competidores \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre": "Juan",
+    "apellido": "Pérez",
+    "edad": 16,
+    "pesoKg": 62.5,
+    "cinturon": "azul",
+    "modalidad": "kumite",
+    "sexo": "M",
+    "torneoId": "torneo-2026-01"
+  }'
+```
+
+### Listar y filtrar
+
+```bash
+curl "http://localhost:3001/api/competidores?modalidad=kumite&estado=inscrito&page=1&limit=10"
+curl "http://localhost:3001/api/competidores?torneoId=torneo-2026-01&categoriaPeso=medio"
+curl "http://localhost:3001/api/competidores?medalla=null"
+```
+
+### Consultar por id
+
+```bash
+curl http://localhost:3001/api/competidores/REEMPLAZAR-ID
+```
+
+### Actualizar
+
+```bash
+curl -X PATCH http://localhost:3001/api/competidores/REEMPLAZAR-ID \
+  -H "Content-Type: application/json" \
+  -d '{"estado": "eliminado", "medalla": "oro"}'
+```
+
+Si se actualiza `pesoKg`, `categoriaPeso` se recalcula automáticamente:
+
+```bash
+curl -X PATCH http://localhost:3001/api/competidores/REEMPLAZAR-ID \
+  -H "Content-Type: application/json" \
+  -d '{"pesoKg": 78}'
+```
+
+### Eliminar
+
+```bash
+curl -X DELETE http://localhost:3001/api/competidores/REEMPLAZAR-ID -i
+```
+
+Respuesta esperada: `204 No Content`.
+
+## Contrato enviado a `epn-event-manager`
+
+El hub recibe un objeto plano. Este CRUD envía `source = gestor-torneos-karate`, `entity = Competidor` y `action` en mayúsculas.
+
+### CREATE
+
+```json
+{
+  "source": "gestor-torneos-karate",
+  "entity": "Competidor",
+  "action": "CREATE",
+  "title": "Competidor inscrito",
+  "description": "Se inscribió a Juan Pérez en el torneo torneo-2026-01",
+  "payload": {
+    "id": "uuid",
+    "nombre": "Juan",
+    "apellido": "Pérez",
+    "edad": 16,
+    "pesoKg": 62.5,
+    "cinturon": "azul",
+    "modalidad": "kumite",
+    "categoriaPeso": "medio",
+    "sexo": "M",
+    "estado": "inscrito",
+    "medalla": null,
+    "torneoId": "torneo-2026-01",
+    "createdAt": "2026-11-28T12:00:00.000Z",
+    "updatedAt": "2026-11-28T12:00:00.000Z"
+  }
+}
+```
+
+### QUERY
+
+```json
+{
+  "source": "gestor-torneos-karate",
+  "entity": "Competidor",
+  "action": "QUERY",
+  "title": "Consulta de competidores",
+  "description": "Se consultaron competidores (3 resultado(s))",
+  "payload": {
+    "filters": { "modalidad": "kumite", "estado": "inscrito" },
+    "page": 1,
+    "limit": 20,
+    "total": 3,
+    "ids": ["uuid-1", "uuid-2", "uuid-3"]
+  }
+}
+```
+
+### UPDATE
+
+```json
+{
+  "source": "gestor-torneos-karate",
+  "entity": "Competidor",
+  "action": "UPDATE",
+  "title": "Competidor actualizado",
+  "description": "Se actualizó el competidor Juan Pérez",
+  "payload": {
+    "id": "uuid",
+    "changedFields": ["estado", "medalla"],
+    "competidor": { "...": "objeto completo actualizado" }
+  }
+}
+```
+
+### DELETE
+
+```json
+{
+  "source": "gestor-torneos-karate",
+  "entity": "Competidor",
+  "action": "DELETE",
+  "title": "Competidor retirado",
+  "description": "Se eliminó la inscripción de Juan Pérez",
+  "payload": {
+    "id": "uuid",
+    "nombre": "Juan",
+    "apellido": "Pérez",
+    "torneoId": "torneo-2026-01"
+  }
+}
+```
+
+### Comportamiento del notificador
+
+- Se ejecuta **sin `await`** en el controlador: nunca bloquea ni retrasa la respuesta del CRUD.
+- Timeout de **3 segundos** con `AbortController`.
+- `try/catch` con log por `console.warn` si el hub está caído, responde error o expira.
+- Si el evento falla, la operación CRUD ya respondió correctamente.
+
+> Nota del taller: el `epn-event-manager` actual tiene una incidencia conocida en la persistencia de eventos `DELETE`. El cliente envía el evento correctamente; la verificación del registro depende de esa incidencia del hub.
+
+## Pruebas manuales sugeridas
+
+| # | Caso | Resultado esperado |
+|---|---|---|
+| 1 | `POST` con todos los campos válidos | `201`, `categoriaPeso` calculada, evento `CREATE` |
+| 2 | `POST` sin `nombre` | `400` con detalle, sin evento |
+| 3 | `POST` con `edad: 3` | `400` |
+| 4 | `POST` con `pesoKg: 0` o `201` | `400` |
+| 5 | `POST` con `cinturon: "morado"` | `400` |
+| 6 | `POST` con `categoriaPeso` en el body | `400` (campo de solo lectura) |
+| 7 | `GET /` sin filtros | `200`, paginación y evento `QUERY` |
+| 8 | `GET /?limit=1000` | `400` |
+| 9 | `GET /?estado=desconocido` | `400` |
+| 10 | `GET /:id` existente | `200`, evento `QUERY` |
+| 11 | `GET /:id` inexistente | `404`, sin evento |
+| 12 | `PATCH` solo `pesoKg` | `200`, `categoriaPeso` recalculada, evento `UPDATE` |
+| 13 | `PATCH` con body vacío | `400` |
+| 14 | `PATCH` intentando cambiar `id` | `400` |
+| 15 | `DELETE` existente | `204`, evento `DELETE` |
+| 16 | `DELETE` inexistente | `404`, sin evento |
+| 17 | Hub caído | El CRUD responde igual; se registra un `console.warn` |
+| 18 | JSON malformado | `400` |
+| 19 | Body > 100 KB | `413` |
+
+### Verificar eventos en el hub
+
+```bash
+curl http://localhost:3000/events
+curl http://localhost:3000/events/source/gestor-torneos-karate
+curl http://localhost:3000/events/entity/Competidor
+```
+
+## Estructura
+
+```
+gestor-torneos-karate/
+├── .env
+├── .env.example
+├── .gitignore
+├── package.json
+├── README.md
+└── src/
+    ├── app.js
+    ├── config.js
+    ├── db.js
+    ├── index.js
+    ├── controllers/
+    │   └── competidores.controller.js
+    ├── middleware/
+    │   └── error.middleware.js
+    ├── routes/
+    │   └── competidores.routes.js
+    ├── services/
+    │   ├── competidores.service.js
+    │   └── event.service.js
+    └── utils/
+        └── validators.js
+```

@@ -1,0 +1,19 @@
+{
+  "name": "gestor-torneos-karate",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CRUD de competidores inscritos en un torneo de karate con notificacion de eventos a epn-event-manager",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.4.1",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0"
+  }
+}

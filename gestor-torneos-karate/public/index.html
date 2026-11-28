@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Panel de gestión de competidores de karate con bitácora de eventos en vivo." />
+    <title>Gestor de Torneos de Karate</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 48 48" fill="none">
+              <path d="M24 4 6 12v12c0 11 7.4 18.6 18 21 10.6-2.4 18-10 18-21V12L24 4Z" stroke="currentColor" stroke-width="2.4" />
+              <path d="M24 13v27M11 21h26" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+              <circle cx="24" cy="21" r="3.2" fill="currentColor" />
+            </svg>
+          </div>
+          <div>
+            <p class="eyebrow">Panel de control · Taller de eventos</p>
+            <h1>Gestor de Torneos de Karate</h1>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div id="connection" class="connection is-checking" role="status" aria-live="polite">
+            <span class="connection-dot"></span>
+            <span id="connection-label">Verificando backend…</span>
+          </div>
+          <div class="api-chip">API <strong>:3001</strong></div>
+        </div>
+      </header>
+
+      <main class="dashboard">
+        <!-- Inscripción -->
+        <section class="panel form-panel" aria-labelledby="form-title">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">Nueva inscripción</p>
+              <h2 id="form-title">Inscribir Competidor</h2>
+            </div>
+            <button id="btn-sample" class="text-button" type="button" title="Rellenar datos de ejemplo">Ejemplo</button>
+          </div>
+
+          <form id="create-form" class="stack-form" novalidate>
+            <div class="field-row">
+              <label class="field">
+                <span>Nombre</span>
+                <input id="nombre" name="nombre" type="text" minlength="2" maxlength="80" placeholder="Juan" required autocomplete="off" />
+              </label>
+              <label class="field">
+                <span>Apellido</span>
+                <input id="apellido" name="apellido" type="text" minlength="2" maxlength="80" placeholder="Pérez" required autocomplete="off" />
+              </label>
+            </div>
+
+            <div class="field-row">
+              <label class="field">
+                <span>Edad</span>
+                <input id="edad" name="edad" type="number" min="5" max="100" step="1" placeholder="16" required />
+              </label>
+              <label class="field">
+                <span>Peso (kg)</span>
+                <input id="pesoKg" name="pesoKg" type="number" min="0.1" max="200" step="0.1" placeholder="62.5" required />
+              </label>
+            </div>
+
+            <label class="field">
+              <span>Cinturón</span>
+              <div class="belt-control">
+                <select id="cinturon" name="cinturon" required>
+                  <option value="blanco">Blanco</option>
+                  <option value="amarillo">Amarillo</option>
+                  <option value="naranja">Naranja</option>
+                  <option value="verde">Verde</option>
+                  <option value="azul" selected>Azul</option>
+                  <option value="marron">Marrón</option>
+                  <option value="negro">Negro</option>
+                </select>
+                <span id="belt-preview" class="belt belt-azul" title="Vista previa del cinturón">Azul</span>
+              </div>
+            </label>
+
+            <div class="field-row">
+              <label class="field">
+                <span>Modalidad</span>
+                <select id="modalidad" name="modalidad" required>
+                  <option value="kata">Kata</option>
+                  <option value="kumite" selected>Kumite</option>
+                </select>
+              </label>
+              <fieldset class="field sexo-field">
+                <span>Sexo</span>
+                <div class="segmented">
+                  <label><input type="radio" name="sexo" value="M" checked /><span>M</span></label>
+                  <label><input type="radio" name="sexo" value="F" /><span>F</span></label>
+                </div>
+              </fieldset>
+            </div>
+
+            <label class="field">
+              <span>ID del torneo</span>
+              <input id="torneoId" name="torneoId" type="text" maxlength="100" placeholder="torneo-2026-01" required autocomplete="off" />
+            </label>
+
+            <button class="primary-button" type="submit">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+              Inscribir competidor
+            </button>
+
+            <div id="create-result" class="create-result" hidden></div>
+          </form>
+        </section>
+
+        <!-- Listado y filtros -->
+        <section class="panel list-panel" aria-labelledby="list-title">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">Inscripciones</p>
+              <h2 id="list-title">Competidores</h2>
+            </div>
+            <div id="stats" class="stats"></div>
+          </div>
+
+          <div class="filter-bar" role="search">
+            <label class="filter-field">
+              <span>Modalidad</span>
+              <select id="f-modalidad">
+                <option value="">Todas</option>
+                <option value="kata">Kata</option>
+                <option value="kumite">Kumite</option>
+              </select>
+            </label>
+            <label class="filter-field">
+              <span>Cinturón</span>
+              <select id="f-cinturon">
+                <option value="">Todos</option>
+                <option value="blanco">Blanco</option>
+                <option value="amarillo">Amarillo</option>
+                <option value="naranja">Naranja</option>
+                <option value="verde">Verde</option>
+                <option value="azul">Azul</option>
+                <option value="marron">Marrón</option>
+                <option value="negro">Negro</option>
+              </select>
+            </label>
+            <label class="filter-field">
+              <span>Estado</span>
+              <select id="f-estado">
+                <option value="">Todos</option>
+                <option value="inscrito">Inscrito</option>
+                <option value="confirmado">Confirmado</option>
+                <option value="en_combate">En combate</option>
+                <option value="eliminado">Eliminado</option>
+                <option value="retirado">Retirado</option>
+              </select>
+            </label>
+            <label class="filter-field filter-grow">
+              <span>Torneo ID</span>
+              <input id="f-torneo" type="text" maxlength="100" placeholder="Buscar torneo…" />
+            </label>
+            <button id="btn-reload" class="secondary-button" type="button">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M16 7a6.5 6.5 0 1 0 .5 4M16 3v4h-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              Recargar
+            </button>
+          </div>
+
+          <div class="table-wrap">
+            <table class="competitors-table">
+              <thead>
+                <tr>
+                  <th>Competidor</th>
+                  <th>Cinturón</th>
+                  <th>Modalidad</th>
+                  <th>Peso / Categoría</th>
+                  <th>Estado</th>
+                  <th>Medalla</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="competidores-body"></tbody>
+            </table>
+            <div id="empty-state" class="empty-state" hidden>
+              <div class="empty-icon" aria-hidden="true">🥋</div>
+              <p><strong>Sin competidores</strong></p>
+              <p>Inscribe el primero con el formulario o ajusta los filtros.</p>
+            </div>
+          </div>
+
+          <div id="table-footer" class="table-footer"></div>
+        </section>
+
+        <!-- Bitácora -->
+        <aside class="panel log-panel" aria-labelledby="log-title">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">Prueba de vida</p>
+              <h2 id="log-title">Bitácora de Eventos Enviados</h2>
+            </div>
+          </div>
+          <div class="log-toolbar">
+            <span id="log-count" class="log-count">0 eventos</span>
+            <button id="btn-clear-log" class="text-button" type="button">Limpiar</button>
+          </div>
+          <div id="log-list" class="log-list" aria-live="polite">
+            <p class="log-placeholder">Las peticiones CRUD aparecerán aquí en tiempo real.</p>
+          </div>
+          <p class="log-footnote">Cada línea registra hora, acción y respuesta HTTP del backend.</p>
+        </aside>
+      </main>
+    </div>
+
+    <dialog id="edit-dialog" class="modal">
+      <form id="edit-form" class="stack-form">
+        <div class="modal-head">
+          <div>
+            <p class="panel-kicker">Actualizar inscripción</p>
+            <h2>Editar competidor</h2>
+          </div>
+          <button type="button" class="icon-button" data-close-dialog aria-label="Cerrar">✕</button>
+        </div>
+        <div class="field-row">
+          <label class="field"><span>Nombre</span><input id="e-nombre" name="nombre" type="text" minlength="2" maxlength="80" required /></label>
+          <label class="field"><span>Apellido</span><input id="e-apellido" name="apellido" type="text" minlength="2" maxlength="80" required /></label>
+        </div>
+        <div class="field-row">
+          <label class="field"><span>Edad</span><input id="e-edad" name="edad" type="number" min="5" max="100" step="1" required /></label>
+          <label class="field"><span>Peso (kg)</span><input id="e-pesoKg" name="pesoKg" type="number" min="0.1" max="200" step="0.1" required /></label>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>Cinturón</span>
+            <select id="e-cinturon" name="cinturon">
+              <option value="blanco">Blanco</option><option value="amarillo">Amarillo</option>
+              <option value="naranja">Naranja</option><option value="verde">Verde</option>
+              <option value="azul">Azul</option><option value="marron">Marrón</option>
+              <option value="negro">Negro</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Modalidad</span>
+            <select id="e-modalidad" name="modalidad">
+              <option value="kata">Kata</option><option value="kumite">Kumite</option>
+            </select>
+          </label>
+        </div>
+        <div class="field-row">
+          <fieldset class="field sexo-field">
+            <span>Sexo</span>
+            <div class="segmented">
+              <label><input type="radio" name="sexo" value="M" /><span>M</span></label>
+              <label><input type="radio" name="sexo" value="F" /><span>F</span></label>
+            </div>
+          </fieldset>
+          <label class="field"><span>ID del torneo</span><input id="e-torneoId" name="torneoId" type="text" maxlength="100" required /></label>
+        </div>
+        <p class="dialog-hint">Si cambias el peso, la categoría se recalcula automáticamente.</p>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" data-close-dialog>Cancelar</button>
+          <button type="submit" class="primary-button">Guardar cambios</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="confirm-dialog" class="modal modal-small">
+      <div class="modal-head">
+        <div>
+          <p class="panel-kicker">Confirmación rápida</p>
+          <h2>¿Eliminar inscripción?</h2>
+        </div>
+        <button type="button" class="icon-button" data-close-dialog aria-label="Cerrar">✕</button>
+      </div>
+      <p id="confirm-text" class="confirm-text"></p>
+      <div class="modal-actions">
+        <button type="button" class="secondary-button" data-close-dialog>Cancelar</button>
+        <button type="button" id="btn-confirm-delete" class="danger-button">Eliminar</button>
+      </div>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>
