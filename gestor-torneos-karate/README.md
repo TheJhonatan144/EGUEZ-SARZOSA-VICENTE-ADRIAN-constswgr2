@@ -2,6 +2,8 @@
 
 CRUD de competidores inscritos en un torneo de karate. Cada operación `CREATE`, `QUERY`, `UPDATE` y `DELETE` notifica de forma asíncrona al hub local `epn-event-manager` mediante `POST /events`.
 
+Incluye un dashboard web (HTML/CSS/JS vanilla) servido por el mismo Express en `http://localhost:3001/`.
+
 ## Stack
 
 - Node.js 20+ (probado con Node 24)
@@ -33,6 +35,14 @@ npm run dev   # recarga automática con node --watch
 ```
 
 La tabla `competidores` y sus índices se crean automáticamente al iniciar. La base SQLite se guarda en `data/gestor-torneos.sqlite`.
+
+### Dashboard web
+
+Con el servidor en marcha, abre **http://localhost:3001/**. No hace falta iniciar otro proceso: Express sirve `public/index.html`, `public/styles.css` y `public/app.js`.
+
+El dashboard permite inscribir competidores (la categoría de peso calculada se muestra al guardar), filtrar por modalidad, cinturón, estado y torneo, cambiar estado/medalla, editar datos y eliminar con confirmación. Cada llamada `POST/GET/PATCH/DELETE` se muestra en la **Bitácora de Eventos Enviados** con hora, acción y respuesta HTTP. El indicador superior consulta `/health` cada 10 segundos.
+
+También se habilitaron cabeceras CORS (`Access-Control-Allow-Origin: *` y preflight `OPTIONS`), por si se decide servir el frontend desde otro puerto.
 
 ## Modelo `Competidor`
 
@@ -291,6 +301,10 @@ gestor-torneos-karate/
 ├── .gitignore
 ├── package.json
 ├── README.md
+├── public/
+│   ├── index.html   # dashboard
+│   ├── styles.css   # paleta marcial: blanco, carbón, carmesí y dorado
+│   └── app.js       # peticiones CRUD + bitácora en vivo
 └── src/
     ├── app.js
     ├── config.js
