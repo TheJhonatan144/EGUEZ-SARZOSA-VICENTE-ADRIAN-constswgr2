@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Canciones Ecuatorianas · CRUD</title>
+<style>
+  :root { --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --mute:#6b6f76; --line:#e4e1da;
+          --acc:#b8860b; --ok:#2e7d4f; --warn:#b26a00; --bad:#b3261e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,Segoe UI,sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:20px 28px; border-bottom:4px solid; border-image:linear-gradient(90deg,#ffd100 50%,#034ea2 50% 75%,#ce1126 75%) 1; background:var(--card); }
+  header h1 { margin:0; font-size:22px; }
+  header p { margin:2px 0 0; color:var(--mute); }
+  main { display:grid; grid-template-columns: minmax(0,1.6fr) minmax(300px,1fr); gap:20px; padding:20px 28px; }
+  @media (max-width:900px){ main{grid-template-columns:1fr;} }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  h2 { font-size:16px; margin:0 0 12px; }
+  form { display:grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap:8px; margin-bottom:14px; }
+  input, select, button { font:inherit; padding:7px 9px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  button { cursor:pointer; background:var(--ink); color:#fff; border-color:var(--ink); }
+  button.sec { background:#fff; color:var(--ink); }
+  button.del { background:#fff; color:var(--bad); border-color:#f0c9c6; }
+  .search { display:flex; gap:8px; margin-bottom:10px; } .search input{flex:1;}
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); }
+  th { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--mute); }
+  td.num { font-variant-numeric: tabular-nums; }
+  td.act { white-space:nowrap; text-align:right; } td.act button{padding:4px 9px;}
+  .tag { font-size:12px; padding:2px 8px; border-radius:99px; background:#f3ead2; color:#6b4e00; }
+  .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:12px; }
+  .kpi { border:1px solid var(--line); border-radius:8px; padding:8px; }
+  .kpi b { display:block; font-size:20px; font-variant-numeric: tabular-nums; }
+  .kpi span { font-size:12px; color:var(--mute); }
+  ul.log { list-style:none; margin:0; padding:0; max-height:300px; overflow:auto; font-size:13px; }
+  ul.log li { display:flex; gap:8px; align-items:baseline; padding:5px 0; border-bottom:1px dashed var(--line); }
+  .pill { font-size:11px; font-weight:600; padding:1px 7px; border-radius:4px; color:#fff; min-width:58px; text-align:center; }
+  .CREATE{background:#2e7d4f}.UPDATE{background:#034ea2}.DELETE{background:#ce1126}.QUERY{background:#6b6f76}
+  .st-enviado{color:var(--ok)} .st-fallido{color:var(--bad)}
+  .hub { font-size:13px; padding:8px 10px; border-radius:6px; margin-bottom:10px; }
+  .hub.up{background:#e6f3ec;color:var(--ok)} .hub.down{background:#fbeaea;color:var(--bad)}
+  pre { background:#faf9f6; border:1px solid var(--line); border-radius:6px; padding:8px; font-size:12px; max-height:220px; overflow:auto; margin:0; }
+  .msg { min-height:20px; font-size:13px; color:var(--bad); }
+  .muted{color:var(--mute);font-size:12px;}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎶 Canciones Ecuatorianas</h1>
+  <p>CRUD de música nacional · cada acción publica un evento asíncrono al <b>EPN Event Manager</b></p>
+</header>
+
+<main>
+  <section>
+    <h2 id="formTitle">Nueva canción</h2>
+    <form id="form">
+      <input name="titulo" placeholder="Título" maxlength="100" required />
+      <input name="artista" placeholder="Artista" maxlength="80" required />
+      <select name="genero" required></select>
+      <input name="anio" type="number" placeholder="Año" min="1800" required />
+      <span style="display:flex;gap:6px">
+        <button type="submit" id="btnSave">Guardar</button>
+        <button type="button" class="sec" id="btnCancel" hidden>Cancelar</button>
+      </span>
+    </form>
+    <div class="msg" id="msg"></div>
+
+    <div class="search">
+      <input id="q" placeholder="Buscar por título, artista o género…" />
+      <button class="sec" id="btnSearch">Buscar</button>
+    </div>
+    <table>
+      <thead><tr><th>#</th><th>Título</th><th>Artista</th><th>Género</th><th>Año</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+
+  <aside style="display:grid;gap:20px;align-content:start">
+    <section>
+      <h2>Publicador de eventos (cola local)</h2>
+      <div class="kpis">
+        <div class="kpi"><b id="kEnv">0</b><span>enviados</span></div>
+        <div class="kpi"><b id="kCola">0</b><span>en cola</span></div>
+        <div class="kpi"><b id="kRe">0</b><span>reintentos</span></div>
+        <div class="kpi"><b id="kFail">0</b><span>fallidos</span></div>
+      </div>
+      <ul class="log" id="log"><li class="muted">Aún no hay eventos…</li></ul>
+    </section>
+    <section>
+      <h2>Event Manager · <code>GET /stats</code></h2>
+      <div class="hub" id="hub">Consultando…</div>
+      <pre id="stats">—</pre>
+      <p class="muted">Se actualiza cada 2 s. El CRUD responde aunque el hub esté apagado: los eventos esperan en la cola y se reintentan.</p>
+    </section>
+  </aside>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const form = $('#form');
+let editId = null;
+
+const api = async (url, opts = {}) => {
+  const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  if (r.status === 204) return null;
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.errores?.join(' · ') ?? data.error ?? 'Error');
+  return data;
+};
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+
+async function cargar(q = '') {
+  const lista = await api('/api/canciones' + (q ? '?q=' + encodeURIComponent(q) : ''));
+  $('#rows').innerHTML = lista.length ? lista.map((c) => `
+    <tr>
+      <td class="num">${c.id}</td><td>${esc(c.titulo)}</td><td>${esc(c.artista)}</td>
+      <td><span class="tag">${esc(c.genero)}</span></td><td class="num">${c.anio}</td>
+      <td class="act"><button class="sec" onclick="editar(${c.id})">Editar</button>
+        <button class="del" onclick="borrar(${c.id})">Eliminar</button></td>
+    </tr>`).join('') : '<tr><td colspan="6" class="muted">Sin resultados</td></tr>';
+}
+
+async function editar(id) {
+  const c = await api('/api/canciones/' + id);
+  editId = id;
+  for (const k of ['titulo', 'artista', 'genero', 'anio']) form[k].value = c[k];
+  $('#formTitle').textContent = `Editando #${id}`;
+  $('#btnSave').textContent = 'Actualizar';
+  $('#btnCancel').hidden = false;
+}
+
+function limpiar() {
+  editId = null; form.reset(); $('#msg').textContent = '';
+  $('#formTitle').textContent = 'Nueva canción';
+  $('#btnSave').textContent = 'Guardar';
+  $('#btnCancel').hidden = true;
+}
+
+async function borrar(id) {
+  if (!confirm('¿Eliminar la canción #' + id + '?')) return;
+  await api('/api/canciones/' + id, { method: 'DELETE' });
+  if (editId === id) limpiar();
+  cargar($('#q').value);
+}
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = JSON.stringify({ titulo: form.titulo.value, artista: form.artista.value,
+    genero: form.genero.value, anio: Number(form.anio.value) });
+  try {
+    await api(editId ? '/api/canciones/' + editId : '/api/canciones', { method: editId ? 'PUT' : 'POST', body });
+    limpiar(); cargar($('#q').value);
+  } catch (err) { $('#msg').textContent = err.message; }
+});
+$('#btnCancel').onclick = limpiar;
+$('#btnSearch').onclick = () => cargar($('#q').value);
+$('#q').addEventListener('keydown', (e) => e.key === 'Enter' && cargar($('#q').value));
+
+async function monitor() {
+  try {
+    const s = await api('/api/eventos/estado');
+    $('#kEnv').textContent = s.enviados; $('#kCola').textContent = s.enCola;
+    $('#kRe').textContent = s.reintentos; $('#kFail').textContent = s.fallidos;
+    if (s.ultimos.length) $('#log').innerHTML = s.ultimos.map((ev) => `
+      <li><span class="pill ${ev.action}">${ev.action}</span>
+      <span style="flex:1">${esc(ev.title)}</span>
+      <span class="st-${ev.estado}">${ev.estado}${ev.intentos > 1 ? ' ×' + ev.intentos : ''}</span>
+      <span class="muted">${new Date(ev.hora).toLocaleTimeString()}</span></li>`).join('');
+  } catch {}
+  try {
+    const st = await api('/api/hub/stats');
+    $('#hub').className = 'hub up'; $('#hub').textContent = '● Event Manager en línea';
+    $('#stats').textContent = JSON.stringify(st, null, 2);
+  } catch {
+    $('#hub').className = 'hub down'; $('#hub').textContent = '● Event Manager no disponible (los eventos quedan en cola)';
+  }
+}
+
+(async () => {
+  const generos = await api('/api/generos');
+  form.genero.innerHTML = '<option value="">Género</option>' + generos.map((g) => `<option>${g}</option>`).join('');
+  cargar();
+  monitor(); setInterval(monitor, 2000);
+})();
+</script>
+</body>

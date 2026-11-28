@@ -1,0 +1,18 @@
+{
+  "name": "crud-canciones-ecuatorianas",
+  "version": "1.0.0",
+  "description": "CRUD de canciones ecuatorianas que publica eventos asincronos al EPN Event Manager",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}
