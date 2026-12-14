@@ -13,8 +13,12 @@ import { UpdateEventEntity } from '../../database/entities/update-event.entity';
 import { DeleteEventEntity } from '../../database/entities/delete-event.entity';
 import { QueryEventEntity } from '../../database/entities/query-event.entity';
 import { parseEventDate } from './utils/event-date.util';
+import {
+  createActionHandler,
+  EventAction,
+  EventActionHandler,
+} from './handlers/event-action.handler';
 
-const ALLOWED_ACTIONS = new Set(['CREATE', 'UPDATE', 'DELETE', 'QUERY']);
 const MAX_PARAM_LENGTH = 100;
 const MAX_PAYLOAD_BYTES = 50 * 1024;
 const MAX_RESULTS = 1000;
@@ -22,6 +26,7 @@ const MAX_RESULTS = 1000;
 @Injectable()
 export class EventsService {
   private readonly logger = new Logger(EventsService.name);
+  private readonly actionHandlers: ReadonlyMap<EventAction, EventActionHandler>;
 
   constructor(
     @InjectRepository(CreateEventEntity)
@@ -32,97 +37,121 @@ export class EventsService {
     private readonly deleteRepo: Repository<DeleteEventEntity>,
     @InjectRepository(QueryEventEntity)
     private readonly queryRepo: Repository<QueryEventEntity>,
-  ) {}
+  ) {
+    this.actionHandlers = this.buildActionHandlers();
+  }
 
-  async registerEvent(dto: CreateEventDto): Promise<{ ok: boolean }> {
-    const action =
-      typeof dto.action === 'string' ? dto.action.trim().toUpperCase() : '';
-    if (!ALLOWED_ACTIONS.has(action)) {
-      throw new BadRequestException(
-        `action inválida: debe ser una de ${[...ALLOWED_ACTIONS].join(', ')}`,
-      );
-    }
-
-    let payloadStr: string;
-    try {
-      payloadStr = JSON.stringify(dto.payload ?? {});
-    } catch {
-      throw new BadRequestException('payload inválido: no es serializable');
-    }
-    if (typeof payloadStr !== 'string') {
-      throw new BadRequestException('payload inválido: no es serializable');
-    }
-    if (Buffer.byteLength(payloadStr, 'utf8') > MAX_PAYLOAD_BYTES) {
-      throw new PayloadTooLargeException('payload excede el límite de 50 KB');
-    }
-
-    // Mantenimiento adaptativo: estandarizado a UTC (ISO-8601)
-    const utcTimestamp = new Date().toISOString();
-
-    if (action === 'CREATE') {
-      const ev = this.createRepo.create({
-        source: dto.source,
-        entity: dto.entity,
-        action,
-        title: dto.title,
-        description: dto.description,
-        payload: payloadStr,
-        recorded_at: utcTimestamp,
-      });
-      await this.save(() => this.createRepo.save(ev));
-      return { ok: true };
-    }
-
-    if (action === 'UPDATE') {
-      const ev = this.updateRepo.create({
-        source: dto.source,
-        entity: dto.entity,
-        action,
-        title: dto.title,
-        description: dto.description,
-        payload: payloadStr,
-        timestamp: utcTimestamp,
-      });
-      await this.save(() => this.updateRepo.save(ev));
-      return { ok: true };
-    }
-
-    if (action === 'DELETE') {
-      const ev = this.deleteRepo.create({
-        source: dto.source,
-        entity: dto.entity,
-        action,
-        title: dto.title,
-        payload: payloadStr,
-        createdAt: utcTimestamp,
-      });
-      await this.save(() => this.deleteRepo.save(ev));
-      return { ok: true };
-    }
-
-    // QUERY
-    const ev = this.queryRepo.create({
+  private buildActionHandlers(): ReadonlyMap<EventAction, EventActionHandler> {
+    const baseFields = (
+      dto: CreateEventDto,
+      action: EventAction,
+      payload: string,
+    ) => ({
       source: dto.source,
       entity: dto.entity,
       action,
       title: dto.title,
-      description: dto.description,
-      payload: payloadStr,
-      event_date: utcTimestamp,
+      payload,
     });
-    await this.save(() => this.queryRepo.save(ev));
+
+    const handlers: EventActionHandler[] = [
+      createActionHandler(
+        'CREATE',
+        this.createRepo,
+        ({ dto, action, payloadJson, utcTimestamp }) => ({
+          ...baseFields(dto, action, payloadJson),
+          description: dto.description,
+          recorded_at: utcTimestamp,
+        }),
+      ),
+      createActionHandler(
+        'UPDATE',
+        this.updateRepo,
+        ({ dto, action, payloadJson, utcTimestamp }) => ({
+          ...baseFields(dto, action, payloadJson),
+          description: dto.description,
+          timestamp: utcTimestamp,
+        }),
+      ),
+      createActionHandler(
+        'DELETE',
+        this.deleteRepo,
+        ({ dto, action, payloadJson, utcTimestamp }) => ({
+          ...baseFields(dto, action, payloadJson),
+          createdAt: utcTimestamp,
+        }),
+      ),
+      createActionHandler(
+        'QUERY',
+        this.queryRepo,
+        ({ dto, action, payloadJson, utcTimestamp }) => ({
+          ...baseFields(dto, action, payloadJson),
+          description: dto.description,
+          event_date: utcTimestamp,
+        }),
+      ),
+    ];
+
+    return new Map(handlers.map((handler) => [handler.action, handler]));
+  }
+
+  async registerEvent(dto: CreateEventDto): Promise<{ ok: boolean }> {
+    const action = this.resolveAction(dto.action);
+    const payloadJson = this.serializePayload(dto.payload);
+    const utcTimestamp = new Date().toISOString();
+    const handler = this.actionHandlers.get(action)!;
+
+    this.logger.debug(
+      `Registrando evento action=${action} source=${dto.source} entity=${dto.entity}`,
+    );
+
+    await this.executeSave(() =>
+      handler.persist({ dto, action, payloadJson, utcTimestamp }),
+    );
+
+    this.logger.log(
+      `Evento registrado action=${action} source=${dto.source} entity=${dto.entity}`,
+    );
     return { ok: true };
   }
 
-  // ---------------------------------------------------------------------------
-  // MANTENIMIENTO PERFECTIVO
-  // Antes: cada metodo de lectura repetia 4 consultas secuenciales (una por
-  // tabla), mezclaba en memoria y ordenaba comparando textos de fecha en
-  // formatos distintos (orden incorrecto). /stats ignoraba query_events.
-  // Ahora: un catalogo unico de tablas, consultas en paralelo, fechas
-  // normalizadas (occurredAt ISO), orden cronologico real, paginacion opcional
-  // y metricas nuevas. El anti-patron de 4 tablas se mantiene a proposito.
-  // ---------------------------------------------------------------------------
+  private resolveAction(rawAction: unknown): EventAction {
+    const normalized =
+      typeof rawAction === 'string' ? rawAction.trim().toUpperCase() : '';
+
+    if (!this.actionHandlers.has(normalized as EventAction)) {
+      this.logger.warn(
+        `Accion de evento invalida recibida: "${String(rawAction)}"`,
+      );
+      const allowed = [...this.actionHandlers.keys()].join(', ');
+      throw new BadRequestException(
+        `action inválida: debe ser una de ${allowed}`,
+      );
+    }
+
+    return normalized as EventAction;
+  }
+
+  private serializePayload(payload: unknown): string {
+    let serialized: string;
+    try {
+      serialized = JSON.stringify(payload ?? {});
+    } catch {
+      this.logger.warn('Payload no serializable recibido en registerEvent');
+      throw new BadRequestException('payload inválido: no es serializable');
+    }
+
+    if (typeof serialized !== 'string') {
+      throw new BadRequestException('payload inválido: no es serializable');
+    }
+
+    if (Buffer.byteLength(serialized, 'utf8') > MAX_PAYLOAD_BYTES) {
+      this.logger.warn('Payload excede el limite de 50 KB');
+      throw new PayloadTooLargeException('payload excede el límite de 50 KB');
+    }
+
+    return serialized;
+  }
 
   /** Catalogo de las 4 tablas: elimina la duplicacion repo-por-repo. */
   private get tables(): EventTable[] {
@@ -143,23 +172,26 @@ export class EventsService {
     where: Record<string, string> = {},
   ): Promise<UnifiedEvent[]> {
     const results = await Promise.all(
-      this.tables.map(async (t) => {
-        const rows = (await t.repo.findBy(where)) as unknown as Record<
+      this.tables.map(async (table) => {
+        const rows = (await table.repo.findBy(where)) as unknown as Record<
           string,
           unknown
         >[];
-        return rows.map((row) => this.normalize(row, t));
+        return rows.map((row) => this.normalize(row, table));
       }),
     );
     return this.sortChronologically(results.flat());
   }
 
   /** Agrega _table y occurredAt (ISO) sin quitar los campos originales. */
-  private normalize(row: Record<string, unknown>, t: EventTable): UnifiedEvent {
-    const ts = parseEventDate(row[t.dateField]);
+  private normalize(
+    row: Record<string, unknown>,
+    table: EventTable,
+  ): UnifiedEvent {
+    const ts = parseEventDate(row[table.dateField]);
     return {
       ...row,
-      _table: t.name,
+      _table: table.name,
       occurredAt: ts === null ? null : new Date(ts).toISOString(),
       _ts: ts,
     } as UnifiedEvent;
@@ -170,7 +202,6 @@ export class EventsService {
     return events.sort((a, b) => {
       const diff = (a._ts ?? 0) - (b._ts ?? 0);
       if (diff !== 0) return diff;
-      // desempate estable: misma marca de tiempo -> tabla y luego id
       if (a._table !== b._table) return a._table.localeCompare(b._table);
       return Number(a.id) - Number(b.id);
     });
@@ -178,14 +209,17 @@ export class EventsService {
 
   /** Quita el campo interno _ts antes de responder. */
   private present(events: UnifiedEvent[]): object[] {
-    return events.map((e) => {
-      const rest: Record<string, unknown> = { ...e };
+    return events.map((event) => {
+      const rest: Record<string, unknown> = { ...event };
       delete rest._ts;
       return rest;
     });
   }
 
   async findAll(options: FindAllOptions = {}): Promise<object[]> {
+    this.logger.debug(
+      `Listando eventos order=${options.order ?? 'asc'} offset=${options.offset ?? 0} limit=${options.limit ?? MAX_RESULTS}`,
+    );
     let events = await this.findAcrossTables();
     if (options.order === 'desc') events = events.reverse();
     const offset = options.offset ?? 0;
@@ -195,19 +229,21 @@ export class EventsService {
 
   async findBySource(source: string): Promise<object[]> {
     const value = this.sanitizeParam(source, 'source');
+    this.logger.debug(`Consultando eventos por source=${value}`);
     return this.present(await this.findAcrossTables({ source: value }));
   }
 
   async findByEntity(entity: string): Promise<object[]> {
     const value = this.sanitizeParam(entity, 'entity');
+    this.logger.debug(`Consultando eventos por entity=${value}`);
     return this.present(await this.findAcrossTables({ entity: value }));
   }
 
   /** Cuenta filas agrupadas por una columna en las 4 tablas (GROUP BY en SQL). */
   private async countGroupedBy(column: 'source' | 'entity') {
     const partials = await Promise.all(
-      this.tables.map((t) =>
-        t.repo
+      this.tables.map((table) =>
+        table.repo
           .createQueryBuilder('e')
           .select(`e.${column}`, 'key')
           .addSelect('COUNT(*)', 'count')
@@ -220,7 +256,6 @@ export class EventsService {
       const key = row.key ?? '(sin valor)';
       totals[key] = (totals[key] ?? 0) + Number(row.count);
     }
-    // de mayor a menor para leerlo como ranking
     return Object.fromEntries(
       Object.entries(totals).sort(([, a], [, b]) => b - a),
     );
@@ -229,24 +264,21 @@ export class EventsService {
   async getStats(): Promise<object> {
     const started = Date.now();
     const [counts, bySource, byEntity, latest] = await Promise.all([
-      Promise.all(this.tables.map((t) => t.repo.count())),
+      Promise.all(this.tables.map((table) => table.repo.count())),
       this.countGroupedBy('source'),
       this.countGroupedBy('entity'),
       this.findAcrossTables().then((all) => all[all.length - 1]),
     ]);
     const [createCount, updateCount, deleteCount, queryCount] = counts;
-    // Correccion de la metrica: el total ahora incluye query_events
     const total = createCount + updateCount + deleteCount + queryCount;
     const pct = (n: number) =>
       total === 0 ? 0 : Math.round((n / total) * 10000) / 100;
 
     return {
-      // contrato original (se conservan las mismas claves)
       create: createCount,
       update: updateCount,
       delete: deleteCount,
       total,
-      // claves nuevas (valor agregado)
       query: queryCount,
       percentages: {
         create: pct(createCount),
@@ -264,9 +296,13 @@ export class EventsService {
   private sanitizeParam(value: string, name: string): string {
     const trimmed = typeof value === 'string' ? value.trim() : '';
     if (!trimmed) {
+      this.logger.warn(`Parametro vacio recibido: ${name}`);
       throw new BadRequestException(`${name} no puede estar vacío`);
     }
     if (trimmed.length > MAX_PARAM_LENGTH) {
+      this.logger.warn(
+        `Parametro ${name} excede ${MAX_PARAM_LENGTH} caracteres`,
+      );
       throw new BadRequestException(
         `${name} excede el máximo de ${MAX_PARAM_LENGTH} caracteres`,
       );
@@ -274,7 +310,7 @@ export class EventsService {
     return trimmed;
   }
 
-  private async save(operation: () => Promise<unknown>): Promise<void> {
+  private async executeSave(operation: () => Promise<unknown>): Promise<void> {
     try {
       await operation();
     } catch (error) {
