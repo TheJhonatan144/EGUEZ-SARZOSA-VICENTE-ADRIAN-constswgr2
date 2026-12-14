@@ -1,0 +1,45 @@
+name: CI Pipeline - CRUD Canciones Ecuatorianas
+
+on:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "cruds/crud-canciones-ecuatorianas/**"
+      - ".github/workflows/ci-crud-canciones.yml"
+  push:
+    branches: [main, develop]
+    paths:
+      - "cruds/crud-canciones-ecuatorianas/**"
+      - ".github/workflows/ci-crud-canciones.yml"
+
+jobs:
+  crud-canciones:
+    name: CRUD Canciones - Linting -> Tests -> Coverage (>= 80%)
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: cruds/crud-canciones-ecuatorianas
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: cruds/crud-canciones-ecuatorianas/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: 1. Linting (ESLint)
+        run: npm run lint
+
+      - name: 2. Tests (unitarios e integracion)
+        run: npm test
+
+      - name: 3. Coverage Check (>= 80% en src/)
+        run: npm run test:cov
