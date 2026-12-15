@@ -168,6 +168,28 @@ describe('Events preventivo (e2e)', () => {
       );
       expect(dates).toEqual([...dates].sort((a, b) => a.localeCompare(b)));
     });
+
+    it('respeta limit y offset', async () => {
+      const all = await http().get('/events').expect(200);
+      const page = await http().get('/events?limit=5&offset=2').expect(200);
+
+      expect(page.body).toEqual((all.body as unknown[]).slice(2, 7));
+    });
+
+    it('devuelve en orden descendente con order=desc', async () => {
+      const response = await http().get('/events?order=desc').expect(200);
+      const body = response.body as Record<string, string>[];
+      const dates = body.map(
+        (event) =>
+          event.recorded_at ??
+          event.timestamp ??
+          event.createdAt ??
+          event.event_date ??
+          '',
+      );
+
+      expect(dates).toEqual([...dates].sort((a, b) => b.localeCompare(a)));
+    });
   });
 
   describe('GET /events/source/:source y /events/entity/:entity', () => {
@@ -184,6 +206,14 @@ describe('Events preventivo (e2e)', () => {
     it('acepta parámetros válidos', async () => {
       await http().get('/events/source/crm').expect(200);
       await http().get('/events/entity/client').expect(200);
+    });
+
+    it('filtra por source', async () => {
+      const response = await http().get('/events/source/crm').expect(200);
+      const body = response.body as Record<string, unknown>[];
+
+      expect(body.length).toBeGreaterThan(0);
+      expect(body.every((event) => event.source === 'crm')).toBe(true);
     });
   });
 });
