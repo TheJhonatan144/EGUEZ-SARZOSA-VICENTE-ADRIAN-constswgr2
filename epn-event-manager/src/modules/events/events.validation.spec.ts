@@ -81,9 +81,7 @@ describe('EventsService & CreateEventDto Validation (#5)', () => {
     await expect(service.registerEvent(dto)).rejects.toThrow(
       BadRequestException,
     );
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('TRUNCATE'),
-    );
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('TRUNCATE'));
   });
 
   it('valida CreateEventDto con ValidationPipe estricto', async () => {
