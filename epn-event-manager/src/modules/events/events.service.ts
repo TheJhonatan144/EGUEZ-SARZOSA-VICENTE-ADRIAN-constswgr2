@@ -38,6 +38,7 @@ export class EventsService {
     const action =
       typeof dto.action === 'string' ? dto.action.trim().toUpperCase() : '';
     if (!ALLOWED_ACTIONS.has(action)) {
+      this.logger.warn(`Accion invalida recibida: "${action}"`);
       throw new BadRequestException(
         `action inválida: debe ser una de ${[...ALLOWED_ACTIONS].join(', ')}`,
       );
@@ -47,14 +48,23 @@ export class EventsService {
     try {
       payloadStr = JSON.stringify(dto.payload ?? {});
     } catch {
+      this.logger.warn('Payload no serializable recibido en registerEvent');
       throw new BadRequestException('payload inválido: no es serializable');
     }
     if (typeof payloadStr !== 'string') {
+      this.logger.warn('Payload invalido recibido en registerEvent');
       throw new BadRequestException('payload inválido: no es serializable');
     }
     if (Buffer.byteLength(payloadStr, 'utf8') > MAX_PAYLOAD_BYTES) {
+      this.logger.warn(
+        `Payload excede limite de ${MAX_PAYLOAD_BYTES} bytes (source=${dto.source})`,
+      );
       throw new PayloadTooLargeException('payload excede el límite de 50 KB');
     }
+
+    this.logger.debug(
+      `Procesando evento ${action} para ${dto.source}/${dto.entity} (${Buffer.byteLength(payloadStr, 'utf8')} bytes)`,
+    );
 
     // Mantenimiento adaptativo: estandarizado a UTC (ISO-8601)
     const utcTimestamp = new Date().toISOString();
@@ -70,6 +80,9 @@ export class EventsService {
         recorded_at: utcTimestamp,
       });
       await this.save(() => this.createRepo.save(ev));
+      this.logger.log(
+        `Evento CREATE registrado (source=${dto.source}, entity=${dto.entity})`,
+      );
       return { ok: true };
     }
 
@@ -84,6 +97,9 @@ export class EventsService {
         timestamp: utcTimestamp,
       });
       await this.save(() => this.updateRepo.save(ev));
+      this.logger.log(
+        `Evento UPDATE registrado (source=${dto.source}, entity=${dto.entity})`,
+      );
       return { ok: true };
     }
 
@@ -97,6 +113,9 @@ export class EventsService {
         createdAt: utcTimestamp,
       });
       await this.save(() => this.deleteRepo.save(ev));
+      this.logger.log(
+        `Evento DELETE registrado (source=${dto.source}, entity=${dto.entity})`,
+      );
       return { ok: true };
     }
 
@@ -111,6 +130,9 @@ export class EventsService {
       event_date: utcTimestamp,
     });
     await this.save(() => this.queryRepo.save(ev));
+    this.logger.log(
+      `Evento QUERY registrado (source=${dto.source}, entity=${dto.entity})`,
+    );
     return { ok: true };
   }
 
@@ -186,6 +208,9 @@ export class EventsService {
   }
 
   async findAll(options: FindAllOptions = {}): Promise<object[]> {
+    this.logger.debug(
+      `Consultando historial global (order=${options.order ?? 'asc'}, limit=${options.limit ?? MAX_RESULTS}, offset=${options.offset ?? 0})`,
+    );
     let events = await this.findAcrossTables();
     if (options.order === 'desc') events = events.reverse();
     const offset = options.offset ?? 0;
@@ -195,11 +220,13 @@ export class EventsService {
 
   async findBySource(source: string): Promise<object[]> {
     const value = this.sanitizeParam(source, 'source');
+    this.logger.debug(`Consultando eventos por source=${value}`);
     return this.present(await this.findAcrossTables({ source: value }));
   }
 
   async findByEntity(entity: string): Promise<object[]> {
     const value = this.sanitizeParam(entity, 'entity');
+    this.logger.debug(`Consultando eventos por entity=${value}`);
     return this.present(await this.findAcrossTables({ entity: value }));
   }
 
@@ -264,9 +291,13 @@ export class EventsService {
   private sanitizeParam(value: string, name: string): string {
     const trimmed = typeof value === 'string' ? value.trim() : '';
     if (!trimmed) {
+      this.logger.warn(`Parametro vacio recibido: ${name}`);
       throw new BadRequestException(`${name} no puede estar vacío`);
     }
     if (trimmed.length > MAX_PARAM_LENGTH) {
+      this.logger.warn(
+        `Parametro ${name} excede ${MAX_PARAM_LENGTH} caracteres`,
+      );
       throw new BadRequestException(
         `${name} excede el máximo de ${MAX_PARAM_LENGTH} caracteres`,
       );
