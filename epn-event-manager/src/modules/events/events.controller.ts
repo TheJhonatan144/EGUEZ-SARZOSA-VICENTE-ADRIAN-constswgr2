@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Logger,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { EventsService } from './events.service';
 import { CreateEventDto } from './dto/create-event.dto';
 import { EntityParamDto, SourceParamDto } from './dto/event-param.dto';
@@ -12,10 +20,15 @@ function toNonNegativeInt(value?: string): number | undefined {
 
 @Controller('events')
 export class EventsController {
+  private readonly logger = new Logger(EventsController.name);
+
   constructor(private readonly eventsService: EventsService) {}
 
   @Post()
   registerEvent(@Body() dto: CreateEventDto) {
+    this.logger.log(
+      `POST /events recibido (source=${dto.source}, entity=${dto.entity}, action=${dto.action})`,
+    );
     return this.eventsService.registerEvent(dto);
   }
 
@@ -28,20 +41,28 @@ export class EventsController {
     @Query('offset') offset?: string,
     @Query('order') order?: string,
   ) {
+    const parsedLimit = toNonNegativeInt(limit);
+    const parsedOffset = toNonNegativeInt(offset);
+    const parsedOrder = order?.toLowerCase() === 'desc' ? 'desc' : 'asc';
+    this.logger.debug(
+      `GET /events filtros: limit=${parsedLimit ?? 'default'}, offset=${parsedOffset ?? 0}, order=${parsedOrder}`,
+    );
     return this.eventsService.findAll({
-      limit: toNonNegativeInt(limit),
-      offset: toNonNegativeInt(offset),
-      order: order?.toLowerCase() === 'desc' ? 'desc' : 'asc',
+      limit: parsedLimit,
+      offset: parsedOffset,
+      order: parsedOrder,
     });
   }
 
   @Get('source/:source')
   findBySource(@Param() params: SourceParamDto) {
+    this.logger.debug(`GET /events/source/${params.source}`);
     return this.eventsService.findBySource(params.source);
   }
 
   @Get('entity/:entity')
   findByEntity(@Param() params: EntityParamDto) {
+    this.logger.debug(`GET /events/entity/${params.entity}`);
     return this.eventsService.findByEntity(params.entity);
   }
 }
