@@ -203,64 +203,6 @@ export class EventsService {
     return this.present(await this.findAcrossTables({ entity: value }));
   }
 
-  /** Cuenta filas agrupadas por una columna en las 4 tablas (GROUP BY en SQL). */
-  private async countGroupedBy(column: 'source' | 'entity') {
-    const partials = await Promise.all(
-      this.tables.map((t) =>
-        t.repo
-          .createQueryBuilder('e')
-          .select(`e.${column}`, 'key')
-          .addSelect('COUNT(*)', 'count')
-          .groupBy(`e.${column}`)
-          .getRawMany<{ key: string | null; count: string | number }>(),
-      ),
-    );
-    const totals: Record<string, number> = {};
-    for (const row of partials.flat()) {
-      const key = row.key ?? '(sin valor)';
-      totals[key] = (totals[key] ?? 0) + Number(row.count);
-    }
-    // de mayor a menor para leerlo como ranking
-    return Object.fromEntries(
-      Object.entries(totals).sort(([, a], [, b]) => b - a),
-    );
-  }
-
-  async getStats(): Promise<object> {
-    const started = Date.now();
-    const [counts, bySource, byEntity, latest] = await Promise.all([
-      Promise.all(this.tables.map((t) => t.repo.count())),
-      this.countGroupedBy('source'),
-      this.countGroupedBy('entity'),
-      this.findAcrossTables().then((all) => all[all.length - 1]),
-    ]);
-    const [createCount, updateCount, deleteCount, queryCount] = counts;
-    // Correccion de la metrica: el total ahora incluye query_events
-    const total = createCount + updateCount + deleteCount + queryCount;
-    const pct = (n: number) =>
-      total === 0 ? 0 : Math.round((n / total) * 10000) / 100;
-
-    return {
-      // contrato original (se conservan las mismas claves)
-      create: createCount,
-      update: updateCount,
-      delete: deleteCount,
-      total,
-      // claves nuevas (valor agregado)
-      query: queryCount,
-      percentages: {
-        create: pct(createCount),
-        update: pct(updateCount),
-        delete: pct(deleteCount),
-        query: pct(queryCount),
-      },
-      bySource,
-      byEntity,
-      lastEventAt: latest?.occurredAt ?? null,
-      generatedInMs: Date.now() - started,
-    };
-  }
-
   private sanitizeParam(value: string, name: string): string {
     const trimmed = typeof value === 'string' ? value.trim() : '';
     if (!trimmed) {
