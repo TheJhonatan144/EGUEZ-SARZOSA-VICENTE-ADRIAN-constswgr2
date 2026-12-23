@@ -1,0 +1,28 @@
+{
+  "name": "crud-canciones-ecuatorianas",
+  "version": "1.1.0",
+  "description": "CRUD de canciones ecuatorianas que publica eventos asincronos al EPN Event Manager",
+  "main": "src/server.js",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "lint": "eslint .",
+    "test": "node --test \"tests/**/*.test.js\"",
+    "test:cov": "node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-exclude=src/server.js --test-coverage-lines=80 --test-coverage-branches=80 --test-coverage-functions=80 \"tests/**/*.test.js\""
+  },
+  "keywords": [],
+  "author": "Jhonatan Torres",
+  "license": "ISC",
+  "dependencies": {
+    "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^16.5.0"
+  }
+}

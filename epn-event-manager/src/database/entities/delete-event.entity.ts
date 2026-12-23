@@ -20,8 +20,8 @@ export class DeleteEventEntity {
   @Column({ length: 200, nullable: false })
   title: string;
 
-  // Inconsistencia intencional: no existe campo description en esta tabla
-  // a diferencia de las otras tablas
+  @Column({ length: 1000, nullable: true })
+  description: string;
 
   @Column({ type: 'text', nullable: true })
   payload: string;

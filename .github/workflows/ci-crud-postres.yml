@@ -1,0 +1,48 @@
+name: CI Pipeline - CRUD Postres Zaypon
+
+on:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "cruds/crud-postres/**"
+      - ".github/workflows/ci-crud-postres.yml"
+  push:
+    branches: [main, develop]
+    paths:
+      - "cruds/crud-postres/**"
+      - ".github/workflows/ci-crud-postres.yml"
+
+jobs:
+  quality-gate:
+    name: Linting -> Build -> Tests -> Coverage (>= 80%)
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: cruds/crud-postres
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: cruds/crud-postres/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: 1. Linting (ESLint)
+        run: npm run lint
+
+      - name: 2. Build (Syntax Check)
+        run: npm run build
+
+      - name: 3. Tests (Unit & Integration)
+        run: npm test
+
+      - name: 4. Coverage Check (>= 80%)
+        run: npm run test:cov

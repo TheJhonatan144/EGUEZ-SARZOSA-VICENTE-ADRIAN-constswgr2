@@ -38,7 +38,7 @@ export class EventsService {
     const action =
       typeof dto.action === 'string' ? dto.action.trim().toUpperCase() : '';
     if (!ALLOWED_ACTIONS.has(action)) {
-      this.logger.warn(`Accion invalida recibida: "${action}"`);
+      this.logger.warn(`Acción inválida recibida en POST /events: "${action}"`);
       throw new BadRequestException(
         `action inválida: debe ser una de ${[...ALLOWED_ACTIONS].join(', ')}`,
       );
@@ -109,6 +109,7 @@ export class EventsService {
         entity: dto.entity,
         action,
         title: dto.title,
+        description: dto.description,
         payload: payloadStr,
         createdAt: utcTimestamp,
       });
