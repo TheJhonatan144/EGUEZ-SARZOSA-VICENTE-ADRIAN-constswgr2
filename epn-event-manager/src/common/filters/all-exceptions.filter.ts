@@ -20,14 +20,18 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const status = this.resolveStatus(exception);
     const message = this.resolveMessage(exception);
 
-    const detail =
-      exception instanceof Error
-        ? (exception.stack ?? exception.message)
-        : String(exception);
+    const logPayload = JSON.stringify({
+      method: request.method,
+      path: request.url,
+      statusCode: status,
+      message,
+    });
     if (status >= 500) {
-      this.logger.error(detail);
+      const stack =
+        exception instanceof Error ? exception.stack : String(exception);
+      this.logger.error(logPayload, stack);
     } else {
-      this.logger.warn(detail);
+      this.logger.warn(logPayload);
     }
 
     response.status(status).json({

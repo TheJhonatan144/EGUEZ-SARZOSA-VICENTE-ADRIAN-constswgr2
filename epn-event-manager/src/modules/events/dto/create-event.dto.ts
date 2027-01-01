@@ -20,7 +20,10 @@ export class CreateEventDto {
   @MaxLength(100)
   entity: string;
 
-  @Transform(({ value }) => String(value).toUpperCase())
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim().toUpperCase() : value,
+  )
+  @IsString()
   @IsIn(ALLOWED_ACTIONS)
   action: string;
 
