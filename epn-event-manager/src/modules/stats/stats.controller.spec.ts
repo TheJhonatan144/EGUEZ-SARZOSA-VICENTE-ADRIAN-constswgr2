@@ -1,4 +1,4 @@
-import { EventsService } from '../events/events.service';
+import { StatsService } from './stats.service';
 import { StatsController } from './stats.controller';
 
 describe('StatsController', () => {
@@ -7,7 +7,7 @@ describe('StatsController', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    controller = new StatsController(service as unknown as EventsService);
+    controller = new StatsController(service as unknown as StatsService);
   });
 
   it('delega getStats en el servicio', async () => {
