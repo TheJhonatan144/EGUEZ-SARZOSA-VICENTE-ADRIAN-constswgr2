@@ -51,6 +51,7 @@ export class EventsService {
       entity: dto.entity,
       action,
       title: dto.title,
+      description: dto.description,
       payload,
     });
 
@@ -60,7 +61,6 @@ export class EventsService {
         this.createRepo,
         ({ dto, action, payloadJson, utcTimestamp }) => ({
           ...baseFields(dto, action, payloadJson),
-          description: dto.description,
           recorded_at: utcTimestamp,
         }),
       ),
@@ -69,7 +69,6 @@ export class EventsService {
         this.updateRepo,
         ({ dto, action, payloadJson, utcTimestamp }) => ({
           ...baseFields(dto, action, payloadJson),
-          description: dto.description,
           timestamp: utcTimestamp,
         }),
       ),
@@ -86,7 +85,6 @@ export class EventsService {
         this.queryRepo,
         ({ dto, action, payloadJson, utcTimestamp }) => ({
           ...baseFields(dto, action, payloadJson),
-          description: dto.description,
           event_date: utcTimestamp,
         }),
       ),
@@ -102,7 +100,7 @@ export class EventsService {
     const handler = this.actionHandlers.get(action)!;
 
     this.logger.debug(
-      `Registrando evento action=${action} source=${dto.source} entity=${dto.entity}`,
+      `Procesando evento ${action} para ${dto.source}/${dto.entity} (${Buffer.byteLength(payloadJson, 'utf8')} bytes)`,
     );
 
     await this.executeSave(() =>
@@ -110,7 +108,7 @@ export class EventsService {
     );
 
     this.logger.log(
-      `Evento registrado action=${action} source=${dto.source} entity=${dto.entity}`,
+      `Evento ${action} registrado (source=${dto.source}, entity=${dto.entity})`,
     );
     return { ok: true };
   }
@@ -218,7 +216,7 @@ export class EventsService {
 
   async findAll(options: FindAllOptions = {}): Promise<object[]> {
     this.logger.debug(
-      `Listando eventos order=${options.order ?? 'asc'} offset=${options.offset ?? 0} limit=${options.limit ?? MAX_RESULTS}`,
+      `Consultando historial global (order=${options.order ?? 'asc'}, limit=${options.limit ?? MAX_RESULTS}, offset=${options.offset ?? 0})`,
     );
     let events = await this.findAcrossTables();
     if (options.order === 'desc') events = events.reverse();
@@ -237,60 +235,6 @@ export class EventsService {
     const value = this.sanitizeParam(entity, 'entity');
     this.logger.debug(`Consultando eventos por entity=${value}`);
     return this.present(await this.findAcrossTables({ entity: value }));
-  }
-
-  /** Cuenta filas agrupadas por una columna en las 4 tablas (GROUP BY en SQL). */
-  private async countGroupedBy(column: 'source' | 'entity') {
-    const partials = await Promise.all(
-      this.tables.map((table) =>
-        table.repo
-          .createQueryBuilder('e')
-          .select(`e.${column}`, 'key')
-          .addSelect('COUNT(*)', 'count')
-          .groupBy(`e.${column}`)
-          .getRawMany<{ key: string | null; count: string | number }>(),
-      ),
-    );
-    const totals: Record<string, number> = {};
-    for (const row of partials.flat()) {
-      const key = row.key ?? '(sin valor)';
-      totals[key] = (totals[key] ?? 0) + Number(row.count);
-    }
-    return Object.fromEntries(
-      Object.entries(totals).sort(([, a], [, b]) => b - a),
-    );
-  }
-
-  async getStats(): Promise<object> {
-    const started = Date.now();
-    const [counts, bySource, byEntity, latest] = await Promise.all([
-      Promise.all(this.tables.map((table) => table.repo.count())),
-      this.countGroupedBy('source'),
-      this.countGroupedBy('entity'),
-      this.findAcrossTables().then((all) => all[all.length - 1]),
-    ]);
-    const [createCount, updateCount, deleteCount, queryCount] = counts;
-    const total = createCount + updateCount + deleteCount + queryCount;
-    const pct = (n: number) =>
-      total === 0 ? 0 : Math.round((n / total) * 10000) / 100;
-
-    return {
-      create: createCount,
-      update: updateCount,
-      delete: deleteCount,
-      total,
-      query: queryCount,
-      percentages: {
-        create: pct(createCount),
-        update: pct(updateCount),
-        delete: pct(deleteCount),
-        query: pct(queryCount),
-      },
-      bySource,
-      byEntity,
-      lastEventAt: latest?.occurredAt ?? null,
-      generatedInMs: Date.now() - started,
-    };
   }
 
   private sanitizeParam(value: string, name: string): string {

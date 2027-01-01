@@ -1,0 +1,38 @@
+[
+  {
+    "id": 1,
+    "nombre": "Pie de Vainilla y Gelatina",
+    "categoria": "Pies y Tartaletas",
+    "precio": 3.75,
+    "porciones": 12,
+    "descripcion": "Base crocante de galleta con suave crema de vainilla artesanal y cubierta brillante de gelatina de frutos rojos.",
+    "imagen": "https://images.unsplash.com/photo-1519869325930-281384150729?auto=format&fit=crop&w=600&q=80"
+  },
+  {
+    "id": 2,
+    "nombre": "Cheesecake de Maracuyá",
+    "categoria": "Cheesecakes",
+    "precio": 4.5,
+    "porciones": 10,
+    "descripcion": "Cremoso queso horneado al estilo New York bañado con coulis concentrado de maracuyá silvestre y semillas crujientes.",
+    "imagen": "https://images.unsplash.com/photo-1533134242443-d4fd215305ad?auto=format&fit=crop&w=600&q=80"
+  },
+  {
+    "id": 3,
+    "nombre": "Torta Húmeda de Chocolate",
+    "categoria": "Tortas",
+    "precio": 4.25,
+    "porciones": 14,
+    "descripcion": "Bizcocho denso impregnado con licor de cacao orgánico al 70%, relleno y cubierto con ganache sedoso.",
+    "imagen": "https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=600&q=80"
+  },
+  {
+    "id": 4,
+    "nombre": "Tiramisú Clásico",
+    "categoria": "Postres Fríos",
+    "precio": 4.75,
+    "porciones": 8,
+    "descripcion": "Capas de soletillas artesanales humedecidas en espresso recién tostado y suave crema de queso mascarpone.",
+    "imagen": "https://images.unsplash.com/photo-1571877227200-a0d98ea607e9?auto=format&fit=crop&w=600&q=80"
+  }
+]

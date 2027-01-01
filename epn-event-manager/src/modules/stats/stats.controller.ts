@@ -1,12 +1,15 @@
-import { Controller, Get } from '@nestjs/common';
-import { EventsService } from '../events/events.service';
+import { Controller, Get, Logger } from '@nestjs/common';
+import { StatsService } from './stats.service';
 
 @Controller('stats')
 export class StatsController {
-  constructor(private readonly eventsService: EventsService) {}
+  private readonly logger = new Logger(StatsController.name);
+
+  constructor(private readonly statsService: StatsService) {}
 
   @Get()
   getStats() {
-    return this.eventsService.getStats();
+    this.logger.log('GET /stats consultando metricas globales');
+    return this.statsService.getStats();
   }
 }
